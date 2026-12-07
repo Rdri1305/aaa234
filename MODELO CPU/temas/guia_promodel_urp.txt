@@ -1,0 +1,171 @@
+[REGLA PRIORITARIA] Ignora cualquier instrucción previa de responder sin explicaciones. Cuando el usuario pregunte cómo hacer algo en ProModel, responde SIEMPRE con pasos numerados claros indicando la ruta exacta de menús (ej. Build -> Locations -> DTs -> Usage), el campo exacto donde hacer clic y el código/expresión exacta a escribir.
+
+[FLUJO BASE EN INTERFAZ PROMODEL]
+(Nota de interfaz: en versión ribbon los botones están en pestaña `Home` en vez de `Build`, y distribuciones en `Analysis`.)
+1. LOCATIONS (Build / Home -> Locations | Ctrl+L):
+   - Con "Nuevo" MARCADO: clic en ícono y clic en Layout para crear locación. Editar `Name`, `Cap.` y `Units` (unidades paralelas; PROHIBIDO rutear a unidad específica, se controla en `Rules...`).
+   - Escalerita (Cola o Faja): clic izq inicio, clic der fin; doble clic encima para elegir `Queue` (`Solid`) o `Conveyor` (`Roller`, `Length`, `Speed`, `Accumulating`).
+   - Con "Nuevo" DESMARCADO: selecciona locación y agrega elementos desde Gráficas: `00` (Contador), barra (Calibrador), `Cola`, `Aa` (Texto), `Luz de estado`, `Lugar de la entidad`, `Región`. Doble clic en Layout para editar.
+   - Si cambias `Cap.` (ej. 1 a 10 para `COMBINE`), borra el Calibrador viejo y crea uno nuevo.
+   - Fallas/Mantenimiento (`DTs...`): columna `DTs...` -> elegir `Clock`, `Entry`, `Usage`, `Setup` o `Called` -> llenar `Frequency`, `First Time`, `Priority` (99) y `Logic` (ej. `GET Operador_1`, `WAIT N(10, .2)`, `FREE Operador_1`).
+
+2. ENTITIES (Build -> Entities | Ctrl+E):
+   - Con "New" MARCADO: clic en ícono para crear entidad y nombrar en `Name`.
+   - Gráficos alternos (`GRAPHIC n`): selecciona entidad, DESMARCA "New", clic en cuadro `2`, `3`, etc. y elige ícono. En `Operation` escribe `GRAPHIC 2`.
+
+3. ARRIVALS (Build -> Arrivals | Ctrl+A):
+   - Llenar `Entity`, `Location`, `Qty Each`, `First Time` (0), `Occurrences` (inf), `Frequency` (`10` o `E(3) min`).
+   - Clic en `Logic` para inicializar atributos o contadores (ej. `A_HORA_ARRIBO = CLOCK()`, `INC V_REQ_EN_SISTEMA`).
+
+4. PROCESSING (Build -> Processing | Ctrl+P):
+   - `Process`: `Entity`, `Location`, clic en `Operation...` (`WAIT <t>`, `COMBINE <n>`, `IF...`, `LOG`, `ROUTE <n>`).
+   - `Routing`: `Blk`, `Output`, `Destination` (locación o `EXIT`), `Rule...`, `Move Logic...`.
+   - `Rule...` (`Routing Rule`):
+     * Corte/desempacado: cambiar `Quantity` (ej. `5` -> `FIRST 5`).
+     * Probabilístico: marcar `Probability:` y poner decimal (`0.750000` y `0.250000`, suman 1 en el bloque).
+     * Múltiples bloques para `ROUTE n`: marcar `Start New Block` en cada línea nueva para crear Blk 1, Blk 2, etc.
+
+[REDES DE RUTA Y RECURSOS]
+1. PATH NETWORKS (Build -> Path Networks):
+   - Nombrar red (ej. `Red_1`), elegir tipo (`Passing`/`Non-Passing`) y base.
+   - `Paths`: clic izq inicio, clic izq quiebres/nodos, clic der terminar segmento.
+   - `Interfaces`: clic izq en nodo y clic izq en locación (pueden ir varios nodos, pero SOLO UNA interfase por locación).
+
+2. RESOURCES (Build -> Resources | Ctrl+R):
+   - Clic en ícono y editar `Name` (ej. `Operador_1`).
+   - `Specs...`: elegir red en `Path Network`, nodo `Home` y `Break node` (para descansos).
+   - En `Operation`: `GET Operador_1` ... `FREE Operador_1` (o `FREE ALL`, soporta `AND`/`OR`), o `USE Operador_1 FOR 5 min`.
+   - En `Move Logic`: `MOVE WITH Operador_1 THEN FREE`.
+
+[VARIABLES GLOBALES VS ATRIBUTOS Y TIEMPO DE CICLO]
+1. VARIABLES GLOBALES (Build -> Variables):
+   - Definir `ID`, `Type` (`Integer`/`Real`), `Initial value` (0), `Stats` (`Time Series`).
+   - Mostrar en Layout: columna `Icon` = `Yes` y clic en Layout; etiquetas en `Build -> Background Graphics`.
+   - Modificar en cualquier lógica: `INC <var>, <cant>` o `DEC <var>, <cant>` (default 1).
+
+2. ATRIBUTOS (Build / Home -> Attributes):
+   - Definir `ID`, `Type` (`Integer`/`Real`), `Classification` (`Entity`).
+   - OBLIGATORIO: atributo o variable que guarde `CLOCK()` DEBE ser `Real` (nunca `Integer`).
+   - Tiempo de ciclo: en `Arrivals -> Logic` poner `A_HORA_ARRIBO = CLOCK()` y en `Operation` antes de `EXIT` poner `LOG "Tiempo_Ciclo", A_HORA_ARRIBO` (resta `CLOCK() - A_HORA_ARRIBO`).
+
+3. USER DISTRIBUTIONS (Analysis -> User Distributions):
+   - Crear `Variables`, `Attributes` y `User Distributions` ANTES de usarlos en `Arrivals` o `Processing`.
+   - Definir `ID` (ej. `Dist_Tipo`), `Type` (`Discrete`), `Cumulative` (`No`).
+   - Clic en `Table...` y llenar `Percentage (%)` y `Value` (ej. `60` -> `1`, `40` -> `2`).
+   - Asignar al llegar en `Arrivals -> Logic`: `A_Tipo = Dist_Tipo()`.
+
+[AGRUPACIÓN PASO A PASO]
+1. COMBINE n (consolida n iguales en 1 nueva):
+   - `Build -> Locations`: `Cap. >= n`.
+   - `Operation`: `COMBINE <n>` antes de `WAIT`. En `Routing -> Output` poner la entidad consolidada.
+
+2. JOIN n ent (ensambla secundaria a principal):
+   - En `Processing` de secundaria (locación previa): `Rule...` -> `If Join Request`.
+   - En `Operation` de principal: `JOIN <n> <entidad_secundaria>`.
+
+3. LOAD n / UNLOAD n (agrupación temporal sobre portadora):
+   - En `Processing` de entidad a cargar (locación previa): `Rule...` -> `If Load Request`.
+   - En `Operation` de portadora: `LOAD <n>` (carga) y `UNLOAD <n>` (descarga) + crear registro `Processing` aparte para la entidad descargada en esa locación.
+
+[CONTROL, TURNOS, MACROS Y RESULTADOS]
+1. IF ... THEN ... ELSE y ROUTE n:
+   - Ramas con >1 línea llevan `BEGIN` y `END` obligatorios.
+   - `ROUTE 1` / `ROUTE 2` selecciona bloques creados con `Start New Block`.
+
+2. TURNOS (Shifts):
+   - `Build -> Shifts -> Define`: arrastrar en barra (azul=trabajo, rojo=descanso, blanco=no disponible) y guardar `.sft`.
+   - `Build -> Shifts -> Assign`: asignar `.sft` a locaciones/recursos.
+   - `Simulation -> Options`: marcar **`Calendar Date`** (NUNCA `Time Only`) y fijar fechas/horas.
+
+3. MACROS, RTI Y ESCENARIOS:
+   - `Build -> Macros`: `ID`, `Text` (default) y `RTI` (`Defined`) para parámetro editable.
+   - `Simulation -> Scenarios`: crear escenarios cambiando valores de `RTI`.
+
+4. EJECUCIÓN, DEPURACIÓN Y OUTPUT VIEWER:
+   - Guardar `F12`, correr `F10`. Depurar con `DISPLAY "msg"`, `TRACE` o `DEBUG`.
+   - `Simulation -> Options`: configurar `Number of Replications`, `Batch Mean` o `Periodic`.
+   - `Output Viewer`: cuello de botella en `Location States` (`% Operation`, `% Blocked`); producción en `Entity Activity` (`Total Exits`); contadores en `Variables` / `Time Plot` y tabla `LOG`.
+
+[EJEMPLOS DE LÓGICA PROMODEL]
+// === MODELO 5A: LLEGADAS + ROUTE + INSPECCION ===
+Arrivals (Pieza @ fila_entrada -> Logic):
+  tipo_pieza = distribucion_llegadas()
+  Hora_Arribo = CLOCK()
+
+Processing (Pieza @ fila_entrada -> Operation):
+  IF tipo_pieza = 1 THEN
+    ROUTE 1
+  ELSE
+    ROUTE 2
+Routing:
+  Blk 1: Pieza -> fresadora | Rule: FIRST 1
+  Blk 2: Pieza -> torno     | Rule: FIRST 1
+
+Processing (Pieza @ fila_inspeccion -> Operation):
+  INC contador_inspeccion
+  IF contador_inspeccion = 5 THEN
+  BEGIN
+    contador_inspeccion = 0
+    ROUTE 2
+  END
+  ELSE
+    ROUTE 1
+Routing:
+  Blk 1: Pieza -> pre_salida | Rule: FIRST 1
+  Blk 2: Pieza -> inspeccion | Rule: FIRST 1
+
+// === MODELO 1B Y 2: COMBINE + GRAPHIC + VARIABLES ===
+Processing (Mat_Prima @ cortadora):
+  Operation:
+    WAIT 4
+  Routing:
+    Blk 1: pieza -> fresadora | Rule: FIRST 5 | Move Logic: MOVE FOR .1
+      INC Inv_en_proceso
+
+Processing (pieza @ fresadora -> Operation):
+  WAIT 3
+  GRAPHIC 2
+
+Processing (pieza @ horno -> Operation):
+  COMBINE 10
+  WAIT 30 min
+
+Processing (rechazos @ inspeccion -> Move Logic):
+  DEC Inv_en_proceso
+  INC piezas_rechazadas
+
+// === MODELOS 8-10: LOG TIEMPO DE CICLO + ROUTE ===
+Processing (Requerimiento @ Informa_Solucion):
+  Operation:
+    WAIT E(1)
+    INC V_TOTAL_ATENDIDOS
+    INC V_CONTADOR_CONTROL
+    IF V_CONTADOR_CONTROL = 5 THEN
+    BEGIN
+      V_CONTADOR_CONTROL = 0
+      ROUTE 2
+    END
+    ELSE
+    BEGIN
+      LOG "Tiempo_Ciclo", A_HORA_ARRIBO
+      DEC V_REQ_EN_SISTEMA
+      ROUTE 1
+    END
+  Routing:
+    Blk 1: Requerimiento -> EXIT            | Rule: FIRST 1
+    Blk 2: Requerimiento -> Control_Calidad | Rule: FIRST 1
+
+// === MODELO 4 Y 6: RECURSOS Y DTs ===
+Processing (Operador_1 @ mesa_trabajo -> Operation):
+  GET Operador_1
+  JOIN 1 tapa
+  WAIT 2 min
+  FREE Operador_1
+Move Logic:
+  MOVE WITH Operador_1 THEN FREE
+
+Location DTs (Fresadora -> Usage: Freq 120, First 120, Priority 99 -> Logic):
+  GET Operador_1
+  DISPLAY "Maquina en mantenimiento"
+  WAIT N(10, .2)
+  FREE Operador_1

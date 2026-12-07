@@ -1,0 +1,77 @@
+[REGLA PRIORITARIA] Ignora cualquier instrucción previa de responder sin explicaciones. Cuando el usuario pregunte cómo usar Stat::Fit o qué distribución elegir, responde SIEMPRE con pasos numerados claros indicando menú -> opción -> parámetro exacto, cómo leer las pruebas de bondad de ajuste y cómo exportarlo a ProModel.
+
+[FLUJO PASO A PASO EN STAT::FIT]
+1. ABRIR STAT::FIT E INGRESAR DATOS:
+   - Desde ProModel: menú `Tools -> Stat::Fit`.
+   - En la tabla `Input` (`Data Table`): copiar la columna numérica desde Excel (`Ctrl+C`) y pegar directo en la tabla (`Edit -> Paste` o `Ctrl+V`), o importar con `File -> Open` (archivo `.txt`/`.dat`).
+   - Verificar que no haya celdas vacías ni texto; identificar si la variable es **Continua** (tiempos, pesos, distancias con decimales) o **Discreta** (conteos enteros: cantidad de piezas, clientes por lote).
+
+2. REVISAR ESTADÍSTICOS E HISTOGRAMA (OPCIONAL RÁPIDO):
+   - `Statistics -> Descriptive`: revisa mínimo (`min`), máximo (`max`), media (`mean`) y desviación estándar (`std dev`) para detectar límites físicos (ej. si los tiempos nunca son negativos, el límite inferior es >= 0).
+   - `Graphics -> Histogram`: observa la forma visual (simétrica -> Normal; sesgada a la derecha -> Exponencial / Weibull / Lognormal / Gamma; plana -> Uniforme).
+
+3. EJECUTAR AUTO::FIT:
+   - Menú `Fit -> Auto::Fit` (o clic en el botón `Auto::Fit` de la barra).
+   - Seleccionar tipo de distribución:
+     * `Continuous Distributions` (para tiempos de proceso, tiempos entre llegadas, traslados).
+     * `Discrete Distributions` (para conteos enteros).
+   - Configurar cota inferior (`Lower Bound`):
+     * `Bounded` / `Lower Bound = 0` si la variable no puede ser negativa (tiempos).
+     * `Unbounded` si puede tomar valores negativos o si quieres que Stat::Fit estime el desplazamiento.
+   - Clic en `OK` para correr el ajuste.
+
+4. INTERPRETAR PRUEBAS DE BONDAD DE AJUSTE Y ELEGIR CURVA:
+   - En la ventana de resultados (`Auto::Fit`), revisar:
+     * Columna **`rank`** (0 a 100): ordena qué tanto se parece la curva a tus datos (mayor = mejor).
+     * Columna **`acceptance`**: debe decir **`do not reject`** (no rechazar). Si dice **`reject`**, esa distribución NO sirve para modelar tus datos.
+   - Pruebas estadísticas en `Goodness of Fit` (Chi-Squared, Kolmogorov-Smirnov `K-S`, Anderson-Darling `A-D`):
+     * Regla de decisión (nivel de significancia típico $\alpha = 0.05$):
+       - Si `p-value >= 0.05` -> **`do not reject`** (la distribución es válida).
+       - Si `p-value < 0.05` -> **`reject`** (se descarta la distribución).
+     * Si K-S y A-D dicen `do not reject` pero una tiene mejor `rank` y mejor ajuste visual en el gráfico (`Graphics -> Density`), elige la de **mayor `rank` que diga `do not reject`**.
+     * Si todas dicen `reject`, revisa si hay datos atípicos (outliers), ajusta el número de intervalos o usa una distribución empírica (`User Distribution` en ProModel).
+
+5. EXPORTAR A PROMODEL:
+   - Con la distribución elegida seleccionada en `Auto::Fit`:
+     1. Menú `File -> Export -> Export Fit`.
+     2. En aplicación destino elegir **`ProModel Products`** (o `ProModel`).
+     3. Elegir destino: `Clipboard` (portapapeles) para pegar directo, o guardar.
+   - Pegar en ProModel:
+     * Si son tiempos entre llegadas: `Build -> Arrivals` -> columna `Frequency` -> `Ctrl+V` (ej. `E(3)`).
+     * Si son tiempos de servicio/proceso: `Build -> Processing` -> `Operation` -> escribir `WAIT ` y pegar (`Ctrl+V`) -> ej. `WAIT N(12, 2)` o `WAIT E(5)`.
+     * Si es traslado: `Routing -> Move Logic` -> escribir `MOVE FOR ` y pegar.
+
+[EXPRESIONES DE STAT::FIT EN PROMODEL]
+- Exponencial: `E(media)` -> ej. `E(5)` (OJO: en ProModel `E(m)` usa la media, no la tasa).
+- Normal: `N(media, desv_est)` -> ej. `N(12, 2)` o `N(2, 0.5)`.
+- Uniforme: `U(media, mitad_rango)` -> ej. `U(10, 2)` equivale a `[8, 12]`.
+- Triangular: `T(min, moda, max)` -> ej. `T(2, 5, 9)`.
+- Weibull: `W(alfa, beta)` | Gamma: `G(alfa, beta)` | Lognormal: `L(media, desv)`.
+
+[EJEMPLOS PRÁCTICOS DE INTERPRETACIÓN]
+// === EJEMPLO 1: TIEMPO ENTRE LLEGADAS (CONTINUA) ===
+Datos: 50 tiempos entre llegadas en minutos (min=0.12, max=11.4, media=3.02, sesgo derecho).
+1. `Input`: pegar 50 datos desde Excel.
+2. `Fit -> Auto::Fit`: `Continuous Distributions`, `Lower Bound = 0`.
+3. Resultados:
+   - `Exponential`: rank = 96.5, K-S p-value = 0.74 -> `do not reject`
+   - `Weibull`:     rank = 88.0, K-S p-value = 0.52 -> `do not reject`
+   - `Normal`:      rank = 4.2,  K-S p-value = 0.008 -> `reject`
+4. Elección: `Exponential` (mayor rank con `do not reject`).
+5. Exportar (`File -> Export -> Export Fit -> ProModel Products`) -> pegar en `Build -> Arrivals -> Frequency`:
+   `E(3.02)`
+
+// === EJEMPLO 2: TIEMPO DE CORTE / SERVICIO (CONTINUA) ===
+Datos: 40 tiempos de atención (media=12.1 min, desv=1.98 min, campana simétrica).
+1. `Fit -> Auto::Fit`: `Continuous Distributions`.
+2. Resultados:
+   - `Normal`:      rank = 94.0, K-S p-value = 0.68, A-D p-value = 0.61 -> `do not reject`
+   - `Uniform`:     rank = 12.0, K-S p-value = 0.02 -> `reject`
+3. Elección: `Normal` (rank 94.0, `do not reject`).
+4. Exportar y pegar en `Build -> Processing -> Operation`:
+   `WAIT N(12.1, 1.98)`
+
+// === EJEMPLO 3: TODAS CON p-value BAJO O EMPATE ===
+Si `Gamma` tiene rank 89 (`do not reject`, K-S p=0.41, A-D p=0.38) y `Lognormal` tiene rank 75 (`do not reject`, K-S p=0.25):
+- Elegir `Gamma` por tener mayor `rank` con `do not reject` en ambas pruebas.
+- Si `Chi-Squared` rechaza pero `K-S` y `A-D` dicen `do not reject`, verifica gráficamente en `Graphics -> Density` antes de exportar.
